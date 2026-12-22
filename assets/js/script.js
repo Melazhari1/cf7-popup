@@ -35,7 +35,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Helper to show popup
     // Note: message is already sanitized on the server side with wp_kses_post()
-    function showPopup(message, title = '', btnText = 'OK', formId = null, type = 'success') {\n        if (message) {
+    function showPopup(message, title = '', btnText = 'OK', formId = null, type = 'success') {
+        if (message) {
             // Remove previous classes
             contentDiv.classList.remove('success', 'error');
             // Add new class

@@ -1,124 +1,126 @@
-document.addEventListener('DOMContentLoaded', function () {
-    var overlay = document.getElementById('cf7-popup-overlay');
-    var contentDiv = document.getElementById('cf7-popup-content');
-    var messageDiv = document.getElementById('cf7-popup-message');
-    var titleDiv = document.getElementById('cf7-popup-title');
-    var closeBtn = document.getElementById('cf7-popup-close');
-    var actionBtn = document.getElementById('cf7-popup-btn');
+/**
+ * CF7 Popup: shows a popup after a Contact Form 7 submission.
+ */
+( function () {
+	'use strict';
 
-    var successIcon = document.querySelector('.success-icon');
-    var errorIcon = document.querySelector('.error-icon');
+	function init() {
+		var popups = window.cf7PopupSettings || {};
+		var overlay = document.getElementById( 'cf7-popup-overlay' );
 
-    if (!overlay || !messageDiv || !closeBtn) return;
+		if ( ! overlay ) {
+			return;
+		}
 
-    function closePopup() {
-        overlay.classList.remove('show');
-        // Wait for transition to finish before hiding display
-        setTimeout(function () {
-            overlay.style.display = 'none';
-            contentDiv.classList.remove('success', 'error');
-        }, 300);
-    }
+		var dialog = document.getElementById( 'cf7-popup-content' );
+		var title = document.getElementById( 'cf7-popup-title' );
+		var message = document.getElementById( 'cf7-popup-message' );
+		var closeButton = document.getElementById( 'cf7-popup-close' );
+		var actionButton = document.getElementById( 'cf7-popup-btn' );
+		var previousFocus = null;
+		var hideTimer = null;
 
-    // Close popup on click
-    closeBtn.addEventListener('click', closePopup);
-    if (actionBtn) {
-        actionBtn.addEventListener('click', closePopup);
-    }
+		// A themed ancestor must not clip or offset the fixed overlay.
+		document.body.appendChild( overlay );
 
-    // Close popup on overlay click
-    overlay.addEventListener('click', function (e) {
-        if (e.target === overlay) {
-            closePopup();
-        }
-    });
+		function close() {
+			if ( ! overlay.classList.contains( 'show' ) ) {
+				return;
+			}
+			overlay.classList.remove( 'show' );
+			hideTimer = setTimeout( function () {
+				overlay.hidden = true;
+			}, 300 );
+			if ( previousFocus && document.contains( previousFocus ) ) {
+				previousFocus.focus();
+			}
+		}
 
-    // Helper to show popup
-    // Note: message is already sanitized on the server side with wp_kses_post()
-    function showPopup(message, title = '', btnText = 'OK', formId = null, type = 'success') {
-        if (message) {
-            // Remove previous classes
-            contentDiv.classList.remove('success', 'error');
-            // Add new class
-            contentDiv.classList.add(type);
+		function open( popup, type ) {
+			clearTimeout( hideTimer );
+			if ( ! overlay.classList.contains( 'show' ) ) {
+				previousFocus = document.activeElement;
+			}
 
-            // Toggle Icons
-            if (type === 'success') {
-                if (successIcon) successIcon.style.display = 'block';
-                if (errorIcon) errorIcon.style.display = 'none';
-            } else {
-                if (successIcon) successIcon.style.display = 'none';
-                if (errorIcon) errorIcon.style.display = 'block';
-            }
+			dialog.classList.toggle( 'success', type === 'success' );
+			dialog.classList.toggle( 'error', type === 'error' );
 
-            // Set message (sanitized by server)
-            messageDiv.innerHTML = message;
+			var heading = type === 'error' ? popup.error_title : popup.title;
+			title.textContent = heading;
+			title.hidden = ! heading;
+			if ( heading ) {
+				dialog.setAttribute( 'aria-labelledby', 'cf7-popup-title' );
+			} else {
+				dialog.removeAttribute( 'aria-labelledby' );
+			}
 
-            // Set title (plain text)
-            if (titleDiv) {
-                titleDiv.textContent = title;
-                titleDiv.style.display = title ? 'block' : 'none';
-            }
+			// The server already cleaned this HTML with wp_kses_post().
+			message.innerHTML = popup[ type ];
+			actionButton.textContent = popup.btn_text;
 
-            // Set button text (plain text)
-            if (actionBtn) {
-                actionBtn.textContent = btnText || 'OK';
-            }
+			overlay.hidden = false;
+			// Read the layout, so that the transition starts from the hidden state.
+			void overlay.offsetHeight;
+			overlay.classList.add( 'show' );
+			dialog.focus();
+		}
 
-            // formId is passed for context but hiding the response output is handled in handleCF7Event
-            // nothing else to do here
+		function keepFocusInside( event ) {
+			var items = dialog.querySelectorAll( 'a[href], button, input, select, textarea' );
+			var first = items[ 0 ];
+			var last = items[ items.length - 1 ];
+			var active = document.activeElement;
 
-            // Show popup with animation
-            overlay.style.display = 'flex';
-            // Trigger reflow to enable transition
-            overlay.offsetHeight;
-            overlay.classList.add('show');
-        }
-    }
+			if ( event.shiftKey && ( active === first || active === dialog ) ) {
+				event.preventDefault();
+				last.focus();
+			} else if ( ! event.shiftKey && active === last ) {
+				event.preventDefault();
+				first.focus();
+			}
+		}
 
-    function handleCF7Event(event, type) {
-        var formId = event.detail.contactFormId;
-        var settings = cf7PopupSettings[formId];
+		closeButton.addEventListener( 'click', close );
+		actionButton.addEventListener( 'click', close );
+		overlay.addEventListener( 'click', function ( event ) {
+			if ( event.target === overlay ) {
+				close();
+			}
+		} );
+		document.addEventListener( 'keydown', function ( event ) {
+			if ( ! overlay.classList.contains( 'show' ) ) {
+				return;
+			}
+			if ( event.key === 'Escape' ) {
+				close();
+			} else if ( event.key === 'Tab' ) {
+				keepFocusInside( event );
+			}
+		} );
 
-        if (settings && settings.enabled == '1') {
-            var message = '';
-            if (type === 'success') message = settings.success;
-            else message = settings.error;
+		function onResult( type ) {
+			return function ( event ) {
+				var popup = popups[ event.detail.contactFormId ];
+				var hasMessage = Boolean( popup && popup[ type ] );
 
-            if (message) {
-                // Hide the default response output for this specific form instance
-                var formElement = document.querySelector('#' + event.detail.unitTag);
-                if (formElement) {
-                    var responseOutput = formElement.querySelector('.wpcf7-response-output');
-                    if (responseOutput) {
-                        responseOutput.style.display = 'none';
-                        // Also add a listener to reset it if needed, or just leave it hidden until next submit? 
-                        // CF7 resets display:block on submission usually via JS, so we might need to strictly hide it via CSS class or persistent inline style.
-                        // Better approach: Add a class to the form and style it in CSS, but inline style is stronger against CF7's JS.
-                        responseOutput.setAttribute('style', 'display: none !important;');
-                    }
-                }
+				// Hide the default message only when the popup replaces it.
+				event.target.classList.toggle( 'cf7-popup-replaces-response', hasMessage );
 
-                showPopup(message, settings.title, settings.btn_text, formId, type);
-            }
-        }
-    }
+				if ( hasMessage ) {
+					open( popup, type );
+				}
+			};
+		}
 
-    // Listen for CF7 submission
-    document.addEventListener('wpcf7mailsent', function (event) {
-        handleCF7Event(event, 'success');
-    });
+		document.addEventListener( 'wpcf7mailsent', onResult( 'success' ) );
+		[ 'invalid', 'unaccepted', 'spam', 'aborted', 'mailfailed' ].forEach( function ( status ) {
+			document.addEventListener( 'wpcf7' + status, onResult( 'error' ) );
+		} );
+	}
 
-    // Listen for CF7 error
-    document.addEventListener('wpcf7invalid', function (event) {
-        handleCF7Event(event, 'error');
-    });
-
-    document.addEventListener('wpcf7spam', function (event) {
-        handleCF7Event(event, 'error');
-    });
-
-    document.addEventListener('wpcf7mailfailed', function (event) {
-        handleCF7Event(event, 'error');
-    });
-});
+	if ( document.readyState === 'loading' ) {
+		document.addEventListener( 'DOMContentLoaded', init );
+	} else {
+		init();
+	}
+} )();

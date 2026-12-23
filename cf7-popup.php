@@ -1,281 +1,434 @@
 <?php
 /**
- * Plugin Name: CF7 Popup
- * Description: Displays a custom popup after Contact Form 7 submission.
- * Version: 1.0
- * Author: Mohamed Elazhari
- * Text Domain: cf7-popup
- * Author URI: https://melazhari.com
- * License: GPL2
- * License URI: https://www.gnu.org/licenses/gpl-2.0.html
+ * Plugin Name:       CF7 Popup
+ * Plugin URI:        https://github.com/Melazhari1/cf7-popup
+ * Description:       Shows a popup with your own message after a Contact Form 7 form is submitted.
+ * Version:           1.1.0
+ * Requires at least: 6.0
+ * Requires PHP:      7.4
+ * Requires Plugins:  contact-form-7
+ * Author:            Mohamed Elazhari
+ * Author URI:        https://melazhari.com
+ * License:           GPL v2 or later
+ * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
+ * Text Domain:       cf7-popup
+ *
+ * @package CF7_Popup
  */
 
-if (!defined('ABSPATH')) {
-    exit;
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
 }
 
-class CF7_Popup
-{
+define( 'CF7_POPUP_VERSION', '1.1.0' );
 
-    private $option_name = 'cf7_popup_settings';
+/**
+ * Popup settings, output and translation.
+ */
+class CF7_Popup {
 
-    public function __construct()
-    {
-        add_action('admin_menu', array($this, 'add_admin_menu'));
-        add_action('admin_init', array($this, 'register_settings'));
-        add_action("update_option_{$this->option_name}", array($this, 'register_translatable_strings'), 10, 2);
-        add_action('admin_enqueue_scripts', array($this, 'enqueue_admin_scripts'));
-        add_action('wp_enqueue_scripts', array($this, 'enqueue_scripts'));
-        add_action('wp_footer', array($this, 'render_popup_html'));
-    }
+	const OPTION     = 'cf7_popup_settings';
+	const GROUP      = 'cf7_popup_group';
+	const PAGE       = 'cf7-popups';
+	const CAPABILITY = 'manage_options';
 
-    public function add_admin_menu()
-    {
-        add_menu_page(
-            'CF7 Popups',
-            'CF7 Popups',
-            'manage_options',
-            'cf7-popups',
-            array($this, 'settings_page_html'),
-            'dashicons-format-chat'
-        );
-    }
+	/**
+	 * Fields that can be translated with WPML or Polylang.
+	 */
+	const TEXT_FIELDS = array( 'title', 'error_title', 'btn_text', 'success', 'error' );
 
-    public function register_settings()
-    {
-        register_setting('cf7_popup_group', $this->option_name, array(
-            'sanitize_callback' => array($this, 'sanitize_settings')
-        ));
-    }
+	/**
+	 * Hook suffix of the settings page.
+	 *
+	 * @var string
+	 */
+	private $hook_suffix = '';
 
-    public function sanitize_settings($settings)
-    {
-        if (!is_array($settings)) {
-            return array();
-        }
+	/**
+	 * Register the hooks.
+	 */
+	public function __construct() {
+		add_action( 'admin_menu', array( $this, 'add_admin_menu' ) );
+		add_action( 'admin_init', array( $this, 'register_settings' ) );
+		add_action( 'admin_init', array( $this, 'register_polylang_strings' ) );
+		add_action( 'add_option_' . self::OPTION, array( $this, 'register_wpml_strings' ), 10, 2 );
+		add_action( 'update_option_' . self::OPTION, array( $this, 'register_wpml_strings' ), 10, 2 );
+		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_assets' ) );
+		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_assets' ) );
+		add_action( 'wp_footer', array( $this, 'render_popup' ) );
+		add_filter( 'plugin_action_links_' . plugin_basename( __FILE__ ), array( $this, 'add_action_link' ) );
+	}
 
-        $sanitized = array();
-        foreach ($settings as $form_id => $form_settings) {
-            if (!is_array($form_settings)) {
-                continue;
-            }
-            $sanitized[$form_id] = array(
-                'enabled' => isset($form_settings['enabled']) ? 1 : 0,
-                'title' => isset($form_settings['title']) ? sanitize_text_field($form_settings['title']) : '',
-                'btn_text' => isset($form_settings['btn_text']) ? sanitize_text_field($form_settings['btn_text']) : 'OK',
-                'success' => isset($form_settings['success']) ? wp_kses_post($form_settings['success']) : '',
-                'error' => isset($form_settings['error']) ? wp_kses_post($form_settings['error']) : ''
-            );
-        }
-        return $sanitized;
-    }
+	/**
+	 * Get the saved settings, keyed by form ID.
+	 *
+	 * @return array[]
+	 */
+	private function get_settings() {
+		$settings = get_option( self::OPTION, array() );
+		return is_array( $settings ) ? array_filter( $settings, 'is_array' ) : array();
+	}
 
-    public function register_translatable_strings($old_value, $value)
-    {
-        if (!is_array($value)) {
-            return;
-        }
+	/**
+	 * Get the settings of the forms that use a popup.
+	 *
+	 * @return array[]
+	 */
+	private function get_enabled_settings() {
+		return array_filter(
+			$this->get_settings(),
+			static function ( $form_settings ) {
+				return ! empty( $form_settings['enabled'] );
+			}
+		);
+	}
 
-        foreach ($value as $form_id => $form_settings) {
-            $fields = ['title', 'btn_text', 'success', 'error'];
-            foreach ($fields as $field) {
-                if (!empty($form_settings[$field])) {
-                    $string_name = "cf7_popup_{$form_id}_{$field}";
-                    $string_value = $form_settings[$field];
+	/**
+	 * Add the settings page to the admin menu.
+	 */
+	public function add_admin_menu() {
+		$this->hook_suffix = (string) add_menu_page(
+			__( 'CF7 Popup', 'cf7-popup' ),
+			__( 'CF7 Popup', 'cf7-popup' ),
+			self::CAPABILITY,
+			self::PAGE,
+			array( $this, 'render_settings_page' ),
+			'dashicons-format-chat'
+		);
+	}
 
-                    // WPML
-                    do_action('wpml_register_single_string', 'CF7 Popup', $string_name, $string_value);
+	/**
+	 * Add a Settings link in the Plugins screen.
+	 *
+	 * @param string[] $links Existing links.
+	 * @return string[]
+	 */
+	public function add_action_link( $links ) {
+		$link = sprintf(
+			'<a href="%s">%s</a>',
+			esc_url( admin_url( 'admin.php?page=' . self::PAGE ) ),
+			esc_html__( 'Settings', 'cf7-popup' )
+		);
+		array_unshift( $links, $link );
+		return $links;
+	}
 
-                    // Polylang
-                    if (function_exists('pll_register_string')) {
-                        pll_register_string($string_name, $string_value, 'CF7 Popup', true);
-                    }
-                }
-            }
-        }
-    }
+	/**
+	 * Register the option and its sanitization.
+	 */
+	public function register_settings() {
+		register_setting(
+			self::GROUP,
+			self::OPTION,
+			array(
+				'type'              => 'array',
+				'sanitize_callback' => array( $this, 'sanitize_settings' ),
+				'default'           => array(),
+			)
+		);
+	}
 
+	/**
+	 * Sanitize the settings.
+	 *
+	 * @param mixed $settings Raw value.
+	 * @return array[]
+	 */
+	public function sanitize_settings( $settings ) {
+		$sanitized = array();
 
+		if ( ! is_array( $settings ) ) {
+			return $sanitized;
+		}
 
-    public function enqueue_admin_scripts($hook)
-    {
-        if ($hook !== 'toplevel_page_cf7-popups') {
-            return;
-        }
-        wp_enqueue_style('cf7-popup-admin-style', plugin_dir_url(__FILE__) . 'assets/css/admin-style.css', array(), '1.1.0');
-        wp_enqueue_script('cf7-popup-admin-script', plugin_dir_url(__FILE__) . 'assets/js/admin-script.js', array('jquery'), '1.1.0', true);
-    }
+		foreach ( $settings as $form_id => $form_settings ) {
+			$form_id = absint( $form_id );
+			if ( ! $form_id || ! is_array( $form_settings ) ) {
+				continue;
+			}
+			$sanitized[ $form_id ] = array(
+				'enabled'     => empty( $form_settings['enabled'] ) ? 0 : 1,
+				'title'       => isset( $form_settings['title'] ) ? sanitize_text_field( $form_settings['title'] ) : '',
+				'error_title' => isset( $form_settings['error_title'] ) ? sanitize_text_field( $form_settings['error_title'] ) : '',
+				'btn_text'    => isset( $form_settings['btn_text'] ) ? sanitize_text_field( $form_settings['btn_text'] ) : '',
+				'success'     => isset( $form_settings['success'] ) ? wp_kses_post( $form_settings['success'] ) : '',
+				'error'       => isset( $form_settings['error'] ) ? wp_kses_post( $form_settings['error'] ) : '',
+			);
+		}
 
-    public function settings_page_html()
-    {
-        if (!current_user_can('manage_options')) {
-            return;
-        }
+		return $sanitized;
+	}
 
-        $forms = get_posts(array(
-            'post_type' => 'wpcf7_contact_form',
-            'posts_per_page' => -1,
-        ));
+	/**
+	 * Call a function for every text that can be translated.
+	 *
+	 * @param array[]  $settings Settings keyed by form ID.
+	 * @param callable $callback Receives the string name and its value.
+	 */
+	private function each_string( $settings, $callback ) {
+		foreach ( $settings as $form_id => $form_settings ) {
+			foreach ( self::TEXT_FIELDS as $field ) {
+				if ( ! empty( $form_settings[ $field ] ) ) {
+					$callback( "cf7_popup_{$form_id}_{$field}", $form_settings[ $field ] );
+				}
+			}
+		}
+	}
 
-        $settings = get_option($this->option_name, array());
+	/**
+	 * Register the texts with WPML, which stores them.
+	 *
+	 * @param mixed $unused Old value or option name, depending on the hook.
+	 * @param mixed $value  New value.
+	 */
+	public function register_wpml_strings( $unused, $value ) {
+		if ( ! is_array( $value ) ) {
+			return;
+		}
+		$this->each_string(
+			$value,
+			static function ( $name, $text ) {
+				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML hook.
+				do_action( 'wpml_register_single_string', 'CF7 Popup', $name, $text );
+			}
+		);
+	}
 
-        ?>
-        <div class="cf7p-wrap">
+	/**
+	 * Register the texts with Polylang, which needs it on every admin request.
+	 */
+	public function register_polylang_strings() {
+		if ( ! function_exists( 'pll_register_string' ) ) {
+			return;
+		}
+		$this->each_string(
+			$this->get_settings(),
+			static function ( $name, $text ) {
+				pll_register_string( $name, $text, 'CF7 Popup', true );
+			}
+		);
+	}
 
-            <!-- Header Banner -->
-            <div class="cf7p-header">
-                <div class="cf7p-header-icon">
-                    <span class="dashicons dashicons-format-chat"></span>
-                </div>
-                <div class="cf7p-header-text">
-                    <h1><?php esc_html_e('CF7 Popup', 'cf7-popup'); ?></h1>
-                    <p><?php esc_html_e('Configure custom popups for each of your Contact Form 7 forms.', 'cf7-popup'); ?>
-                    </p>
-                </div>
-            </div>
+	/**
+	 * Translate a text with WPML or, failing that, Polylang.
+	 *
+	 * @param string $name String name.
+	 * @param string $text Original text.
+	 * @return string
+	 */
+	private function translate( $name, $text ) {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML hook.
+		$translated = apply_filters( 'wpml_translate_single_string', $text, 'CF7 Popup', $name );
 
-            <form action="options.php" method="post">
-                <?php settings_fields('cf7_popup_group'); ?>
-                <?php wp_nonce_field('cf7_popup_save', 'cf7_popup_nonce'); ?>
+		if ( $translated === $text && function_exists( 'pll__' ) ) {
+			$translated = pll__( $text );
+		}
 
-                <?php if (empty($forms)): ?>
-                    <div class="cf7p-empty">
-                        <div class="cf7p-empty-icon">📭</div>
-                        <h3><?php esc_html_e('No forms found', 'cf7-popup'); ?></h3>
-                        <p><?php esc_html_e('Create a Contact Form 7 form to get started.', 'cf7-popup'); ?></p>
-                    </div>
-                <?php else: ?>
-                    <div class="cf7p-cards">
-                        <?php foreach ($forms as $form):
-                            $id = $form->ID;
-                            $enabled = isset($settings[$id]['enabled']) ? $settings[$id]['enabled'] : '';
-                            $title = isset($settings[$id]['title']) ? $settings[$id]['title'] : '';
-                            $btn_text = isset($settings[$id]['btn_text']) ? $settings[$id]['btn_text'] : 'OK';
-                            $success = isset($settings[$id]['success']) ? $settings[$id]['success'] : '';
-                            $error = isset($settings[$id]['error']) ? $settings[$id]['error'] : '';
-                            ?>
-                            <div class="cf7p-card">
-                                <div class="cf7p-card-header">
-                                    <div class="cf7p-card-title-wrap">
-                                        <h3 class="cf7p-card-title"><?php echo esc_html($form->post_title); ?></h3>
-                                        <span class="cf7p-card-id">ID: <?php echo esc_html( $id ); ?></span>
-                                        <span
-                                            class="cf7p-badge <?php echo $enabled ? 'cf7p-badge--active' : 'cf7p-badge--inactive'; ?>">
-                                            <?php echo $enabled ? esc_html__('Active', 'cf7-popup') : esc_html__('Inactive', 'cf7-popup'); ?>
-                                        </span>
-                                    </div>
-                                    <label class="cf7p-toggle">
-                                        <input type="checkbox" name="<?php echo esc_attr( $this->option_name . "[{$id}][enabled]" ); ?>"
-                                            value="1" <?php checked(1, $enabled); ?> />
-                                        <span class="cf7p-toggle-track"></span>
-                                        <span class="cf7p-toggle-label"><?php esc_html_e('Popup', 'cf7-popup'); ?></span>
-                                    </label>
-                                </div>
+		return (string) $translated;
+	}
 
-                                <div class="cf7p-card-body <?php echo !$enabled ? 'collapsed' : ''; ?>">
-                                    <div class="cf7p-field">
-                                        <label><?php esc_html_e('Popup Title', 'cf7-popup'); ?></label>
-                                        <input type="text" name="<?php echo esc_attr( $this->option_name . "[{$id}][title]" ); ?>"
-                                            value="<?php echo esc_attr($title); ?>"
-                                            placeholder="<?php esc_attr_e('Ex: Thank you!', 'cf7-popup'); ?>" />
-                                    </div>
-                                    <div class="cf7p-field">
-                                        <label><?php esc_html_e('Button Text', 'cf7-popup'); ?></label>
-                                        <input type="text" name="<?php echo esc_attr( $this->option_name . "[{$id}][btn_text]" ); ?>"
-                                            value="<?php echo esc_attr($btn_text); ?>" placeholder="<?php esc_attr_e('OK', 'cf7-popup'); ?>" />
-                                    </div>
-                                    <div class="cf7p-field">
-                                        <label>
-                                            <?php esc_html_e('Success Message', 'cf7-popup'); ?>
-                                            <span class="cf7p-field-hint">(HTML <?php esc_html_e('allowed', 'cf7-popup'); ?>)</span>
-                                        </label>
-                                        <textarea name="<?php echo esc_attr( $this->option_name . "[{$id}][success]" ); ?>" rows="3"
-                                            placeholder="<?php esc_attr_e('Your message has been sent successfully.', 'cf7-popup'); ?>"><?php echo esc_textarea($success); ?></textarea>
-                                    </div>
-                                    <div class="cf7p-field">
-                                        <label>
-                                            <?php esc_html_e('Error Message', 'cf7-popup'); ?>
-                                            <span class="cf7p-field-hint">(HTML <?php esc_html_e('allowed', 'cf7-popup'); ?>)</span>
-                                        </label>
-                                        <textarea name="<?php echo esc_attr( $this->option_name . "[{$id}][error]" ); ?>" rows="3"
-                                            placeholder="<?php esc_attr_e('An error occurred. Please try again.', 'cf7-popup'); ?>"><?php echo esc_textarea($error); ?></textarea>
-                                    </div>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                <?php endif; ?>
+	/**
+	 * Load the settings page assets.
+	 *
+	 * @param string $hook_suffix Current admin page.
+	 */
+	public function enqueue_admin_assets( $hook_suffix ) {
+		if ( $hook_suffix !== $this->hook_suffix ) {
+			return;
+		}
 
-                <?php if (!empty($forms))
-                    submit_button(esc_html__('Save Settings', 'cf7-popup')); ?>
-            </form>
-        </div>
-        <?php
-    }
+		wp_enqueue_style( 'cf7-popup-admin', plugins_url( 'assets/css/admin-style.css', __FILE__ ), array(), CF7_POPUP_VERSION );
+		wp_enqueue_script( 'cf7-popup-admin', plugins_url( 'assets/js/admin-script.js', __FILE__ ), array(), CF7_POPUP_VERSION, true );
+		wp_localize_script(
+			'cf7-popup-admin',
+			'cf7PopupAdmin',
+			array(
+				'active'   => __( 'Active', 'cf7-popup' ),
+				'inactive' => __( 'Inactive', 'cf7-popup' ),
+			)
+		);
+	}
 
-    public function enqueue_scripts()
-    {
-        wp_enqueue_style('cf7-popup-style', plugin_dir_url(__FILE__) . 'assets/css/style.css', array(), '1.0.0');
-        wp_enqueue_script('cf7-popup-script', plugin_dir_url(__FILE__) . 'assets/js/script.js', array('jquery'), '1.0.0', true);
+	/**
+	 * Load the popup assets, only when at least one form uses a popup.
+	 */
+	public function enqueue_assets() {
+		$settings = $this->get_enabled_settings();
 
-        $settings = get_option($this->option_name, array());
+		if ( ! $settings ) {
+			return;
+		}
 
-        if (is_array($settings)) {
-            foreach ($settings as $form_id => &$form_settings) {
-                if (empty($form_settings['enabled'])) {
-                    continue;
-                }
+		$popups = array();
+		foreach ( $settings as $form_id => $form_settings ) {
+			foreach ( self::TEXT_FIELDS as $field ) {
+				$text = isset( $form_settings[ $field ] ) ? $form_settings[ $field ] : '';
+				if ( '' !== $text ) {
+					$text = $this->translate( "cf7_popup_{$form_id}_{$field}", $text );
+				}
+				$popups[ $form_id ][ $field ] = in_array( $field, array( 'success', 'error' ), true ) ? wp_kses_post( $text ) : $text;
+			}
+			if ( '' === $popups[ $form_id ]['error_title'] ) {
+				$popups[ $form_id ]['error_title'] = $popups[ $form_id ]['title'];
+			}
+			if ( '' === $popups[ $form_id ]['btn_text'] ) {
+				$popups[ $form_id ]['btn_text'] = __( 'OK', 'cf7-popup' );
+			}
+		}
 
-                $fields = ['title', 'btn_text', 'success', 'error'];
-                foreach ($fields as $field) {
-                    if (!empty($form_settings[$field])) {
-                        $string_name = "cf7_popup_{$form_id}_{$field}";
-                        $string_value = $form_settings[$field];
+		wp_enqueue_style( 'cf7-popup', plugins_url( 'assets/css/style.css', __FILE__ ), array(), CF7_POPUP_VERSION );
+		wp_enqueue_script( 'cf7-popup', plugins_url( 'assets/js/script.js', __FILE__ ), array(), CF7_POPUP_VERSION, true );
+		wp_localize_script( 'cf7-popup', 'cf7PopupSettings', $popups );
+	}
 
-                        // WPML Translation
-                        $translated = apply_filters('wpml_translate_single_string', $string_value, 'CF7 Popup', $string_name);
+	/**
+	 * Print the popup markup, hidden until a form is submitted.
+	 */
+	public function render_popup() {
+		if ( ! wp_script_is( 'cf7-popup', 'enqueued' ) && ! wp_script_is( 'cf7-popup', 'done' ) ) {
+			return;
+		}
+		?>
+		<div id="cf7-popup-overlay" hidden>
+			<div id="cf7-popup-content" role="dialog" aria-modal="true" aria-describedby="cf7-popup-message" tabindex="-1">
+				<button type="button" id="cf7-popup-close" aria-label="<?php esc_attr_e( 'Close', 'cf7-popup' ); ?>">&times;</button>
+				<div id="cf7-popup-icon" aria-hidden="true">
+					<svg viewBox="0 0 80 80" width="80" height="80" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+						<circle cx="40" cy="40" r="36" stroke-opacity="0.25" />
+						<path class="cf7-popup-check" pathLength="1" d="M24 41l11 11 21-23" />
+						<path class="cf7-popup-cross" pathLength="1" d="M28 28l24 24M52 28L28 52" />
+					</svg>
+				</div>
+				<h2 id="cf7-popup-title"></h2>
+				<div id="cf7-popup-message"></div>
+				<button type="button" id="cf7-popup-btn"></button>
+			</div>
+		</div>
+		<?php
+	}
 
-                        // Polylang Translation (Fallback if WPML is not active/translation didn't change)
-                        if (function_exists('pll__') && $translated === $string_value) {
-                            $translated = pll__($string_value);
-                        }
+	/**
+	 * Print one text field of a form card.
+	 *
+	 * @param int    $form_id     Form ID.
+	 * @param string $field       Field key.
+	 * @param string $label       Label.
+	 * @param string $value       Current value.
+	 * @param string $placeholder Placeholder.
+	 * @param bool   $is_message  Whether the field is a message that accepts HTML.
+	 */
+	private function render_field( $form_id, $field, $label, $value, $placeholder, $is_message = false ) {
+		$id   = "cf7p-{$form_id}-{$field}";
+		$name = self::OPTION . "[{$form_id}][{$field}]";
+		?>
+		<div class="cf7p-field">
+			<label for="<?php echo esc_attr( $id ); ?>"><?php echo esc_html( $label ); ?></label>
+			<?php if ( $is_message ) : ?>
+				<textarea id="<?php echo esc_attr( $id ); ?>" name="<?php echo esc_attr( $name ); ?>" rows="3" placeholder="<?php echo esc_attr( $placeholder ); ?>" aria-describedby="<?php echo esc_attr( $id ); ?>-hint"><?php echo esc_textarea( $value ); ?></textarea>
+				<p class="description" id="<?php echo esc_attr( $id ); ?>-hint"><?php esc_html_e( 'HTML allowed. Leave empty to keep the Contact Form 7 message.', 'cf7-popup' ); ?></p>
+			<?php else : ?>
+				<input type="text" id="<?php echo esc_attr( $id ); ?>" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( $value ); ?>" placeholder="<?php echo esc_attr( $placeholder ); ?>">
+			<?php endif; ?>
+		</div>
+		<?php
+	}
 
-                        $form_settings[$field] = $translated;
-                    }
-                }
-            }
-        }
+	/**
+	 * Print the settings page.
+	 */
+	public function render_settings_page() {
+		if ( ! current_user_can( self::CAPABILITY ) ) {
+			return;
+		}
 
-        wp_localize_script('cf7-popup-script', 'cf7PopupSettings', $settings);
-    }
+		$forms    = get_posts(
+			array(
+				'post_type'      => 'wpcf7_contact_form',
+				'posts_per_page' => -1,
+				'orderby'        => 'title',
+				'order'          => 'ASC',
+			)
+		);
+		$settings = $this->get_settings();
+		$defaults = array(
+			'enabled'     => 0,
+			'title'       => '',
+			'error_title' => '',
+			'btn_text'    => '',
+			'success'     => '',
+			'error'       => '',
+		);
+		?>
+		<div class="wrap cf7p-wrap">
+			<h1><?php echo esc_html( get_admin_page_title() ); ?></h1>
+			<hr class="wp-header-end">
+			<?php settings_errors(); ?>
+			<p class="cf7p-intro"><?php esc_html_e( 'Choose which Contact Form 7 forms show a popup after they are submitted, and what it says.', 'cf7-popup' ); ?></p>
 
-    public function render_popup_html()
-    {
-        ?>
-        <div id="cf7-popup-overlay" style="display:none;">
-            <div id="cf7-popup-content">
-                <span id="cf7-popup-close">&times;</span>
-                <div class="icon-container">
-                    <div class="success-icon" style="display:none;">
-                        <div class="success-ring"></div>
-                        <div class="success-fix"></div>
-                        <div class="success-line-tip"></div>
-                        <div class="success-line-long"></div>
-                    </div>
-                    <div class="error-icon" style="display:none;">
-                        <span class="x-mark">
-                            <span class="x-mark-line-left"></span>
-                            <span class="x-mark-line-right"></span>
-                        </span>
-                    </div>
-                </div>
-                <h3 id="cf7-popup-title"></h3>
-                <div id="cf7-popup-message"></div>
-                <button id="cf7-popup-btn"></button>
-            </div>
-        </div>
-        <?php
-    }
+			<?php if ( ! $forms ) : ?>
+				<div class="cf7p-empty">
+					<span class="dashicons dashicons-email-alt" aria-hidden="true"></span>
+					<h2><?php esc_html_e( 'No forms found', 'cf7-popup' ); ?></h2>
+					<p><?php esc_html_e( 'Create a form in Contact Form 7, then come back to give it a popup.', 'cf7-popup' ); ?></p>
+				</div>
+			<?php else : ?>
+				<form action="options.php" method="post">
+					<?php settings_fields( self::GROUP ); ?>
+
+					<?php
+					foreach ( $forms as $form ) :
+						$id      = $form->ID;
+						$values  = wp_parse_args( isset( $settings[ $id ] ) ? $settings[ $id ] : array(), $defaults );
+						$enabled = ! empty( $values['enabled'] );
+						?>
+						<section class="cf7p-card">
+							<header class="cf7p-card-header">
+								<h2 class="cf7p-card-title"><?php echo esc_html( $form->post_title ); ?></h2>
+								<span class="cf7p-card-id">
+									<?php
+									/* translators: %d: form ID. */
+									echo esc_html( sprintf( __( 'ID: %d', 'cf7-popup' ), $id ) );
+									?>
+								</span>
+								<label class="cf7p-toggle">
+									<span class="cf7p-badge<?php echo $enabled ? ' is-active' : ''; ?>"><?php echo $enabled ? esc_html__( 'Active', 'cf7-popup' ) : esc_html__( 'Inactive', 'cf7-popup' ); ?></span>
+									<span class="screen-reader-text">
+										<?php
+										/* translators: %s: form title. */
+										echo esc_html( sprintf( __( 'Show a popup for %s', 'cf7-popup' ), $form->post_title ) );
+										?>
+									</span>
+									<input type="checkbox" role="switch" class="cf7p-switch" name="<?php echo esc_attr( self::OPTION . "[{$id}][enabled]" ); ?>" value="1" <?php checked( $enabled ); ?>>
+								</label>
+							</header>
+							<div class="cf7p-card-body"<?php echo $enabled ? '' : ' hidden'; ?>>
+								<?php
+								$this->render_field( $id, 'title', __( 'Success title', 'cf7-popup' ), $values['title'], __( 'Ex: Thank you!', 'cf7-popup' ) );
+								$this->render_field( $id, 'error_title', __( 'Error title', 'cf7-popup' ), $values['error_title'], __( 'Same as the success title', 'cf7-popup' ) );
+								$this->render_field( $id, 'success', __( 'Success message', 'cf7-popup' ), $values['success'], __( 'Your message has been sent successfully.', 'cf7-popup' ), true );
+								$this->render_field( $id, 'error', __( 'Error message', 'cf7-popup' ), $values['error'], __( 'An error occurred. Please try again.', 'cf7-popup' ), true );
+								$this->render_field( $id, 'btn_text', __( 'Button text', 'cf7-popup' ), $values['btn_text'], __( 'OK', 'cf7-popup' ) );
+								?>
+							</div>
+						</section>
+					<?php endforeach; ?>
+
+					<?php submit_button( __( 'Save changes', 'cf7-popup' ) ); ?>
+				</form>
+			<?php endif; ?>
+
+			<p class="cf7p-credit">
+				<?php
+				printf(
+					/* translators: %s: link to the author's website. */
+					esc_html__( 'CF7 Popup is made by %s.', 'cf7-popup' ),
+					'<a href="https://melazhari.com" target="_blank" rel="noopener">Mohamed Elazhari</a>'
+				);
+				?>
+			</p>
+		</div>
+		<?php
+	}
 }
 
 new CF7_Popup();

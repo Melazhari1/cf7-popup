@@ -1,6 +1,6 @@
-# CF7 Popup
+# Melazhari Popup for Contact Form 7
 
-![CF7 Popup](.wordpress-org/banner-1544x500.png)
+![Melazhari Popup for Contact Form 7](.wordpress-org/banner-1544x500.png)
 
 A WordPress plugin that shows a popup with your own message after a [Contact Form 7](https://wordpress.org/plugins/contact-form-7/) form is submitted.
 
@@ -22,9 +22,9 @@ A WordPress plugin that shows a popup with your own message after a [Contact For
 ## Installation
 
 1. Install and activate Contact Form 7.
-2. Download this repository into `wp-content/plugins/cf7-popup`.
-3. Activate **CF7 Popup** in the Plugins screen.
-4. Open **CF7 Popup** in the admin menu, turn on the popup for a form, write your messages and save.
+2. Download this repository into `wp-content/plugins/melazhari-popup-for-contact-form-7`.
+3. Activate **Melazhari Popup for Contact Form 7** in the Plugins screen.
+4. Open **Form Popup** in the admin menu, turn on the popup for a form, write your messages and save.
 
 Requires WordPress 6.0 and PHP 7.4 or later.
 
@@ -32,13 +32,13 @@ Requires WordPress 6.0 and PHP 7.4 or later.
 
 | Path | Content |
 |---|---|
-| `cf7-popup.php` | The plugin |
+| `melazhari-popup-for-contact-form-7.php` | The plugin |
 | `assets/` | Styles and scripts of the popup and of the settings page |
 | `uninstall.php` | Removes the saved option when the plugin is deleted |
 | `readme.txt` | Text of the WordPress.org page, with the changelog |
 | `.wordpress-org/` | Icon, banner and screenshots of the WordPress.org page |
 
-To build the zip for WordPress.org: `git archive --prefix=cf7-popup/ -o cf7-popup.zip HEAD`
+To build the zip for WordPress.org: `git archive --prefix=melazhari-popup-for-contact-form-7/ -o melazhari-popup-for-contact-form-7.zip HEAD`
 
 ## Author
 

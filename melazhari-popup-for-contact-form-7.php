@@ -1,6 +1,6 @@
 <?php
 /**
- * Plugin Name:       CF7 Popup
+ * Plugin Name:       Melazhari Popup for Contact Form 7
  * Plugin URI:        https://github.com/Melazhari1/cf7-popup
  * Description:       Shows a popup with your own message after a Contact Form 7 form is submitted.
  * Version:           1.1.0
@@ -11,7 +11,7 @@
  * Author URI:        https://melazhari.com
  * License:           GPL v2 or later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
- * Text Domain:       cf7-popup
+ * Text Domain:       melazhari-popup-for-contact-form-7
  *
  * @package CF7_Popup
  */
@@ -88,8 +88,8 @@ class CF7_Popup {
 	 */
 	public function add_admin_menu() {
 		$this->hook_suffix = (string) add_menu_page(
-			__( 'CF7 Popup', 'cf7-popup' ),
-			__( 'CF7 Popup', 'cf7-popup' ),
+			__( 'Melazhari Popup for Contact Form 7', 'melazhari-popup-for-contact-form-7' ),
+			__( 'Form Popup', 'melazhari-popup-for-contact-form-7' ),
 			self::CAPABILITY,
 			self::PAGE,
 			array( $this, 'render_settings_page' ),
@@ -107,7 +107,7 @@ class CF7_Popup {
 		$link = sprintf(
 			'<a href="%s">%s</a>',
 			esc_url( admin_url( 'admin.php?page=' . self::PAGE ) ),
-			esc_html__( 'Settings', 'cf7-popup' )
+			esc_html__( 'Settings', 'melazhari-popup-for-contact-form-7' )
 		);
 		array_unshift( $links, $link );
 		return $links;
@@ -243,8 +243,8 @@ class CF7_Popup {
 			'cf7-popup-admin',
 			'cf7PopupAdmin',
 			array(
-				'active'   => __( 'Active', 'cf7-popup' ),
-				'inactive' => __( 'Inactive', 'cf7-popup' ),
+				'active'   => __( 'Active', 'melazhari-popup-for-contact-form-7' ),
+				'inactive' => __( 'Inactive', 'melazhari-popup-for-contact-form-7' ),
 			)
 		);
 	}
@@ -272,7 +272,7 @@ class CF7_Popup {
 				$popups[ $form_id ]['error_title'] = $popups[ $form_id ]['title'];
 			}
 			if ( '' === $popups[ $form_id ]['btn_text'] ) {
-				$popups[ $form_id ]['btn_text'] = __( 'OK', 'cf7-popup' );
+				$popups[ $form_id ]['btn_text'] = __( 'OK', 'melazhari-popup-for-contact-form-7' );
 			}
 		}
 
@@ -291,7 +291,7 @@ class CF7_Popup {
 		?>
 		<div id="cf7-popup-overlay" hidden>
 			<div id="cf7-popup-content" role="dialog" aria-modal="true" aria-describedby="cf7-popup-message" tabindex="-1">
-				<button type="button" id="cf7-popup-close" aria-label="<?php esc_attr_e( 'Close', 'cf7-popup' ); ?>">&times;</button>
+				<button type="button" id="cf7-popup-close" aria-label="<?php esc_attr_e( 'Close', 'melazhari-popup-for-contact-form-7' ); ?>">&times;</button>
 				<div id="cf7-popup-icon" aria-hidden="true">
 					<svg viewBox="0 0 80 80" width="80" height="80" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
 						<circle cx="40" cy="40" r="36" stroke-opacity="0.25" />
@@ -325,7 +325,7 @@ class CF7_Popup {
 			<label for="<?php echo esc_attr( $id ); ?>"><?php echo esc_html( $label ); ?></label>
 			<?php if ( $is_message ) : ?>
 				<textarea id="<?php echo esc_attr( $id ); ?>" name="<?php echo esc_attr( $name ); ?>" rows="3" placeholder="<?php echo esc_attr( $placeholder ); ?>" aria-describedby="<?php echo esc_attr( $id ); ?>-hint"><?php echo esc_textarea( $value ); ?></textarea>
-				<p class="description" id="<?php echo esc_attr( $id ); ?>-hint"><?php esc_html_e( 'HTML allowed. Leave empty to keep the Contact Form 7 message.', 'cf7-popup' ); ?></p>
+				<p class="description" id="<?php echo esc_attr( $id ); ?>-hint"><?php esc_html_e( 'HTML allowed. Leave empty to keep the Contact Form 7 message.', 'melazhari-popup-for-contact-form-7' ); ?></p>
 			<?php else : ?>
 				<input type="text" id="<?php echo esc_attr( $id ); ?>" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( $value ); ?>" placeholder="<?php echo esc_attr( $placeholder ); ?>">
 			<?php endif; ?>
@@ -363,13 +363,13 @@ class CF7_Popup {
 			<h1><?php echo esc_html( get_admin_page_title() ); ?></h1>
 			<hr class="wp-header-end">
 			<?php settings_errors(); ?>
-			<p class="cf7p-intro"><?php esc_html_e( 'Choose which Contact Form 7 forms show a popup after they are submitted, and what it says.', 'cf7-popup' ); ?></p>
+			<p class="cf7p-intro"><?php esc_html_e( 'Choose which Contact Form 7 forms show a popup after they are submitted, and what it says.', 'melazhari-popup-for-contact-form-7' ); ?></p>
 
 			<?php if ( ! $forms ) : ?>
 				<div class="cf7p-empty">
 					<span class="dashicons dashicons-email-alt" aria-hidden="true"></span>
-					<h2><?php esc_html_e( 'No forms found', 'cf7-popup' ); ?></h2>
-					<p><?php esc_html_e( 'Create a form in Contact Form 7, then come back to give it a popup.', 'cf7-popup' ); ?></p>
+					<h2><?php esc_html_e( 'No forms found', 'melazhari-popup-for-contact-form-7' ); ?></h2>
+					<p><?php esc_html_e( 'Create a form in Contact Form 7, then come back to give it a popup.', 'melazhari-popup-for-contact-form-7' ); ?></p>
 				</div>
 			<?php else : ?>
 				<form action="options.php" method="post">
@@ -387,15 +387,15 @@ class CF7_Popup {
 								<span class="cf7p-card-id">
 									<?php
 									/* translators: %d: form ID. */
-									echo esc_html( sprintf( __( 'ID: %d', 'cf7-popup' ), $id ) );
+									echo esc_html( sprintf( __( 'ID: %d', 'melazhari-popup-for-contact-form-7' ), $id ) );
 									?>
 								</span>
 								<label class="cf7p-toggle">
-									<span class="cf7p-badge<?php echo $enabled ? ' is-active' : ''; ?>"><?php echo $enabled ? esc_html__( 'Active', 'cf7-popup' ) : esc_html__( 'Inactive', 'cf7-popup' ); ?></span>
+									<span class="cf7p-badge<?php echo $enabled ? ' is-active' : ''; ?>"><?php echo $enabled ? esc_html__( 'Active', 'melazhari-popup-for-contact-form-7' ) : esc_html__( 'Inactive', 'melazhari-popup-for-contact-form-7' ); ?></span>
 									<span class="screen-reader-text">
 										<?php
 										/* translators: %s: form title. */
-										echo esc_html( sprintf( __( 'Show a popup for %s', 'cf7-popup' ), $form->post_title ) );
+										echo esc_html( sprintf( __( 'Show a popup for %s', 'melazhari-popup-for-contact-form-7' ), $form->post_title ) );
 										?>
 									</span>
 									<input type="checkbox" role="switch" class="cf7p-switch" name="<?php echo esc_attr( self::OPTION . "[{$id}][enabled]" ); ?>" value="1" <?php checked( $enabled ); ?>>
@@ -403,17 +403,17 @@ class CF7_Popup {
 							</header>
 							<div class="cf7p-card-body"<?php echo $enabled ? '' : ' hidden'; ?>>
 								<?php
-								$this->render_field( $id, 'title', __( 'Success title', 'cf7-popup' ), $values['title'], __( 'Ex: Thank you!', 'cf7-popup' ) );
-								$this->render_field( $id, 'error_title', __( 'Error title', 'cf7-popup' ), $values['error_title'], __( 'Same as the success title', 'cf7-popup' ) );
-								$this->render_field( $id, 'success', __( 'Success message', 'cf7-popup' ), $values['success'], __( 'Your message has been sent successfully.', 'cf7-popup' ), true );
-								$this->render_field( $id, 'error', __( 'Error message', 'cf7-popup' ), $values['error'], __( 'An error occurred. Please try again.', 'cf7-popup' ), true );
-								$this->render_field( $id, 'btn_text', __( 'Button text', 'cf7-popup' ), $values['btn_text'], __( 'OK', 'cf7-popup' ) );
+								$this->render_field( $id, 'title', __( 'Success title', 'melazhari-popup-for-contact-form-7' ), $values['title'], __( 'Ex: Thank you!', 'melazhari-popup-for-contact-form-7' ) );
+								$this->render_field( $id, 'error_title', __( 'Error title', 'melazhari-popup-for-contact-form-7' ), $values['error_title'], __( 'Same as the success title', 'melazhari-popup-for-contact-form-7' ) );
+								$this->render_field( $id, 'success', __( 'Success message', 'melazhari-popup-for-contact-form-7' ), $values['success'], __( 'Your message has been sent successfully.', 'melazhari-popup-for-contact-form-7' ), true );
+								$this->render_field( $id, 'error', __( 'Error message', 'melazhari-popup-for-contact-form-7' ), $values['error'], __( 'An error occurred. Please try again.', 'melazhari-popup-for-contact-form-7' ), true );
+								$this->render_field( $id, 'btn_text', __( 'Button text', 'melazhari-popup-for-contact-form-7' ), $values['btn_text'], __( 'OK', 'melazhari-popup-for-contact-form-7' ) );
 								?>
 							</div>
 						</section>
 					<?php endforeach; ?>
 
-					<?php submit_button( __( 'Save changes', 'cf7-popup' ) ); ?>
+					<?php submit_button( __( 'Save changes', 'melazhari-popup-for-contact-form-7' ) ); ?>
 				</form>
 			<?php endif; ?>
 
@@ -421,7 +421,7 @@ class CF7_Popup {
 				<?php
 				printf(
 					/* translators: %s: link to the author's website. */
-					esc_html__( 'CF7 Popup is made by %s.', 'cf7-popup' ),
+					esc_html__( 'This plugin is made by %s.', 'melazhari-popup-for-contact-form-7' ),
 					'<a href="https://melazhari.com" target="_blank" rel="noopener">Mohamed Elazhari</a>'
 				);
 				?>
